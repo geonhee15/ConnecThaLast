@@ -1652,7 +1652,7 @@ function buildKillerCharSet() {
   }
   killerCharSet = new Set();
   for (const c of chars) {
-    if (findWordsStartingWith(c).length === 0) killerCharSet.add(c);
+    if (findKoWordsStartingWith(c).length === 0) killerCharSet.add(c);
   }
   return killerCharSet;
 }
@@ -1664,12 +1664,14 @@ function isDeadEndWord(word) {
 // ===== 한방 루트 (게임 이론) =====
 // charWinState[c]: 'W' = 그 글자에서 시작하는 차례인 사람이 이김, 'L' = 짐, undefined = 무승부(사이클)
 let charWinState = null;
+// charWinDepth[c]: 승패가 확정되기까지의 단계 수 (0 = 이을 단어가 없는 글자)
+let charWinDepth = null;
 let charMovesCache = null;
 
 function _movesFrom(c) {
   if (!charMovesCache) charMovesCache = new Map();
   if (charMovesCache.has(c)) return charMovesCache.get(c);
-  const m = findWordsStartingWith(c);
+  const m = findKoWordsStartingWith(c).map(e => e.w); // DB 항목은 {w, d} → 단어 문자열만
   charMovesCache.set(c, m);
   return m;
 }
@@ -1677,6 +1679,7 @@ function _movesFrom(c) {
 function computeCharWinStates() {
   if (charWinState) return charWinState;
   charWinState = new Map();
+  charWinDepth = new Map();
 
   const allChars = new Set();
   for (const w of ALL_WORDS) {
@@ -1706,6 +1709,7 @@ function computeCharWinStates() {
   for (const c of allChars) {
     if ((movesCount.get(c) || 0) === 0) {
       charWinState.set(c, 'L');
+      charWinDepth.set(c, 0);
       queue.push(c);
     }
   }
@@ -1713,17 +1717,20 @@ function computeCharWinStates() {
   while (queue.length) {
     const c = queue.shift();
     const state = charWinState.get(c);
+    const nextDepth = charWinDepth.get(c) + 1;
     const preds = reverseGraph.get(c) || [];
     for (const p of preds) {
       if (charWinState.has(p)) continue;
       if (state === 'L') {
         charWinState.set(p, 'W');
+        charWinDepth.set(p, nextDepth);
         queue.push(p);
       } else {
         const cnt = movesCount.get(p) - 1;
         movesCount.set(p, cnt);
         if (cnt === 0) {
           charWinState.set(p, 'L');
+          charWinDepth.set(p, nextDepth);
           queue.push(p);
         }
       }
@@ -1747,11 +1754,11 @@ function buildKillerRouteTree(startChar, opts = {}) {
     const wins = moves.filter(w => states.get(w[w.length - 1]) === 'L');
     if (wins.length === 0) return null; // 이길 수 없음
 
-    // 한방 단어(끝이 무수 글자)를 우선
+    // 가장 빨리 끝나는 수 우선 (한방 단어 = 0단계), 같으면 상대가 낼 수 있는 단어가 적은 순.
+    // 단계가 매번 줄어드는 수를 골라야 같은 글자를 맴돌지 않고 반드시 끝난다.
     wins.sort((a, b) => {
-      const am = _movesFrom(a[a.length - 1]).length;
-      const bm = _movesFrom(b[b.length - 1]).length;
-      return am - bm;
+      const ae = a[a.length - 1], be = b[b.length - 1];
+      return charWinDepth.get(ae) - charWinDepth.get(be) || _movesFrom(ae).length - _movesFrom(be).length;
     });
 
     const limit = (round === 0) ? MAX_USER_FIRST_MOVES : 1;

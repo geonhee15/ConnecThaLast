@@ -3448,6 +3448,10 @@ function _isEngMode() {
 }
 function findWordsStartingWith(char) {
   if (_isEngMode()) return engFindWordsStartingWith(char);
+  return findKoWordsStartingWith(char);
+}
+// 게임 언어와 무관하게 항상 한국어 DB에서 찾는다 (단어 사전 화면용)
+function findKoWordsStartingWith(char) {
   const chars = getAlternativeChars(char);
   let words = [];
   for (const c of chars) { if (WORD_DB[c]) words = words.concat(WORD_DB[c]); }
