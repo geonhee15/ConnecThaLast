@@ -3273,6 +3273,49 @@ body {
   line-height: 1.6;
 }
 
+/* v3.4.0+: 패배 도움말 */
+.gameover-hint {
+  margin: -10px auto 28px;
+  padding: 16px 20px;
+  background: #f1f3fe;
+  border-radius: 14px;
+}
+
+.gameover-hint-title {
+  color: #4a4a6a;
+  font-size: 0.95rem;
+  font-weight: 500;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.gameover-hint-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.gameover-hint-word {
+  padding: 8px 18px;
+  background: white;
+  border-radius: 10px;
+  color: #1a1a2e;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.gameover-hint-word b {
+  color: #667eea;
+  font-weight: 900;
+}
+
+.round-hint {
+  color: #667eea;
+  word-break: keep-all;
+}
+
 .gameover-buttons {
   display: flex;
   gap: 12px;

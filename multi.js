@@ -616,6 +616,7 @@ function handleGameUpdate(room) {
     }
 
     if (room.lastAction.type === 'word' || room.lastAction.type === 'start') {
+      lastFailHint = null; // 게임이 이어졌으니 이전 라운드의 도움말은 버림
       if (room.nextChar) showMultiNextCharHint(room.nextChar);
       updateMultiUsedWords(room.usedWords);
 
@@ -763,7 +764,16 @@ async function handleMultiTimeout() {
   const totalRounds = room.totalRounds || 1;
   const currentRound = room.currentRound || 1;
 
+  // v3.4.0+: 못 이은 사람에게만 도움말 (방 상태를 갱신하기 전에 계산)
+  const rules = Object.assign({ injeong: true }, room.modes);
+  lastFailHint = buildFailHint(room.currentWord, room.nextChar, multi.usedWords, rules);
+  if (lastFailHint && !lastFailHint.words.length) {
+    // 멀티 검증(validateMultiWord)은 방 모드를 강제하지 않으므로, 실제로 낼 수 있던 단어까지 넓혀서 한 번 더
+    lastFailHint = buildFailHint(room.currentWord, room.nextChar, multi.usedWords, { injeong: true });
+  }
+
   if (totalRounds > 1 && currentRound < totalRounds) {
+    showRoundFailHint('multi-game-message', lastFailHint);
     // 호스트만 다음 라운드 트리거 (양쪽이 동시에 update하지 않도록)
     if (!multi.isHost) {
       // 호스트가 처리하도록 점수만 갱신
@@ -1113,6 +1123,7 @@ function handleMultiGameOver(room) {
     }
     reasonText += (earnedExp > 0 ? ` (+${earnedExp} EXP)` : ' (+0 EXP)');
     document.getElementById('gameover-reason').textContent = reasonText;
+    renderGameoverHint(lastFailHint);
 
     multi.listeners.forEach(fn => fn());
     multi.listeners = [];

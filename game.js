@@ -716,8 +716,10 @@ function updateTimerDisplay() {
 
 function handleTimeout() {
   if (state.isPlayerTurn) {
+    lastFailHint = buildFailHint([...state.usedWords].pop(), state.nextChar, state.usedWords, modes);
     endGame(false, t('game.timeout'));
   } else {
+    lastFailHint = null;
     // 봇이 못 이으면 한방단어로 끝낸 것
     state.killerFinish = true;
     endGame(true, t('game.botTimeout'));
@@ -1048,6 +1050,7 @@ function leaveBotGame() {
   // 패배 처리: 마지막 라운드로 강제 + 점수 0 (포기 = 자동 패)
   state.currentRound = state.totalRounds;
   state.playerScore = 0;
+  lastFailHint = null; // 직접 나간 경우엔 도움말 없음
   endGame(false, '게임에서 나갔습니다.');
 }
 
@@ -1074,6 +1077,7 @@ function endGame(playerWins, reason) {
       const tag = playerWins ? t('game.botFailed') : t('game.youFailed');
       roundEl.textContent = t('game.roundOver', state.currentRound, tag);
     }
+    showRoundFailHint('game-message', lastFailHint);
 
     setTimeout(() => {
       // 다음 라운드 시작
@@ -1151,9 +1155,111 @@ function endGame(playerWins, reason) {
     }
     document.getElementById('gameover-reason').textContent =
       reasonText + (earnedExp > 0 ? ` (+${earnedExp} EXP)` : ' (+0 EXP)');
+    renderGameoverHint(lastFailHint);
 
     showScreen('screen-gameover');
   }, 800);
+}
+
+// ==================== 패배 도움말 (v3.4.0+) ====================
+// 내가 단어를 못 이었을 때 "이렇게 이어갈 수 있었을 텐데!" 하고 보여줄 단어를 고른다.
+// { word: 못 이은 단어, words: [추천 0~2개] } — words 가 비면 이을 단어가 없었다는 뜻(한방)
+let lastFailHint = null;
+
+const HINT_COUNT = 2;
+const HINT_POOL_MAX = 30;
+const HINT_EN_SUFFIXES = ['s', 'ed', 'ing', 'er', 'ers', 'ly', 'ful', 'less', 'y', 'ness', 'able'];
+
+// 단어 빈도 데이터가 없어서 "파생어가 많을수록 익숙한 단어"로 추정한다.
+//   한국어: 그 단어로 시작하는 더 긴 단어 수 (상자 → 상자곽, 상자떼기 ...)
+//   영어  : -s/-ed/-ing 등을 붙였을 때 사전에 있는 개수
+function _hintFamiliarity(words, isEn) {
+  if (isEn) {
+    return (w) => {
+      if (w.length < 3 || w.length > 7) return -1;
+      const base = w.endsWith('e') ? w.slice(0, -1) : w;
+      return HINT_EN_SUFFIXES.filter(s => isValidWord(w + s) || isValidWord(base + s)).length;
+    };
+  }
+  const derived = new Map();
+  for (const w of words) {
+    for (let n = 2; n < w.length && n <= 4; n++) {
+      const prefix = w.slice(0, n);
+      derived.set(prefix, (derived.get(prefix) || 0) + 1);
+    }
+  }
+  return (w) => (w.length <= 4 && isStandardWord(w) && !/(하다|되다)$/.test(w)) ? (derived.get(w) || 0) : -1;
+}
+
+// rules: { injeong, noda, manner } — 그 판에서 실제로 낼 수 있었던 단어만 추천
+function buildFailHint(word, nextChar, usedWords, rules) {
+  if (!word || !nextChar) return null;
+  const isEn = state.gameLang === 'en';
+  const starts = findWordsStartingWith(nextChar).map(e => e.w);
+  const familiarity = _hintFamiliarity(starts, isEn);
+
+  const ranked = [...new Set(starts)]
+    .filter(w => w.length >= 2 && !usedWords.has(w)
+      && (isEn || ((rules.injeong || isStandardWord(w)) && !(rules.noda && w.endsWith('다')))))
+    .map(w => ({ w, score: familiarity(w), r: Math.random() }))
+    .sort((a, b) => b.score - a.score || a.w.length - b.w.length || a.r - b.r);
+
+  // 익숙한 단어 위주로 후보를 모은다 (매너 모드의 한방 검사는 느려서 필요한 만큼만)
+  const minScore = ranked.length ? Math.max(1, ranked[0].score * 0.08) : 0;
+  const pool = [];
+  for (const { w, score } of ranked) {
+    if (pool.length >= HINT_POOL_MAX || (pool.length >= HINT_COUNT && score < minScore)) break;
+    if (!isEn && rules.manner && isKillerWord(w)) continue;
+    pool.push(w);
+  }
+
+  const words = [];
+  while (words.length < HINT_COUNT && pool.length) {
+    words.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  }
+  return { word, words };
+}
+
+function _hintText(hint) {
+  return t(hint.words.length ? 'hint.couldHave' : 'hint.noWord', hint.word);
+}
+
+// 게임 종료 화면의 도움말 상자 (hint 가 null 이면 숨김)
+function renderGameoverHint(hint) {
+  const box = document.getElementById('gameover-hint');
+  if (!box) return;
+  box.replaceChildren();
+  box.style.display = hint ? '' : 'none';
+  if (!hint) return;
+
+  const title = document.createElement('div');
+  title.className = 'gameover-hint-title';
+  title.textContent = _hintText(hint);
+  box.append(title);
+  if (!hint.words.length) return;
+
+  const list = document.createElement('div');
+  list.className = 'gameover-hint-words';
+  for (const w of hint.words) {
+    const chip = document.createElement('span');
+    chip.className = 'gameover-hint-word';
+    const first = document.createElement('b');
+    first.textContent = w[0];
+    chip.append(first, w.slice(1));
+    list.append(chip);
+  }
+  box.append(list);
+}
+
+// 라운드가 남아 있을 때: 게임 화면 메시지 줄에 잠깐 표시
+function showRoundFailHint(elId, hint) {
+  const el = document.getElementById(elId);
+  if (!el || !hint) return;
+  const span = document.createElement('span');
+  span.className = 'round-hint';
+  span.textContent = _hintText(hint) + (hint.words.length ? ' ' + hint.words.join(' · ') : '');
+  el.replaceChildren(span);
+  setTimeout(() => span.remove(), 4000);
 }
 
 // ==================== BOSS BATTLE ====================

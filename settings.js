@@ -170,6 +170,8 @@ const I18N = {
     'msg.daBanned': '"다"로 끝나는 단어는 사용할 수 없습니다.',
     'msg.killerBanned': '매너 모드: 한방단어는 사용할 수 없습니다.',
     // Game over screen
+    'hint.couldHave': '"{0}" 다음에 이렇게 이어갈 수 있었을 텐데!',
+    'hint.noWord': '"{0}" 다음에 이을 수 있는 단어가 없었어요. 한방 단어였네요!',
     'gameover.title': '게임 종료',
     'gameover.retry': '다시 하기',
     'gameover.home': '홈으로',
@@ -366,6 +368,8 @@ const I18N = {
     'msg.notStandard': 'Not a standard word. Try enabling 어인정 mode.',
     'msg.daBanned': 'Words ending in "다" are not allowed.',
     'msg.killerBanned': 'Manner mode: killer words are not allowed.',
+    'hint.couldHave': 'After "{0}", you could have played:',
+    'hint.noWord': 'No word could follow "{0}". That was a killer word!',
     'gameover.title': 'Game Over',
     'gameover.retry': 'Retry',
     'gameover.home': 'Home',
