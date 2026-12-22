@@ -2387,7 +2387,8 @@ body {
   margin-bottom: 10px;
 }
 
-.dict-lang-row .mode-btn {
+.dict-lang-row .mode-btn,
+.dict-mode-row .mode-btn {
   padding: 5px 14px;
   font-size: 0.82rem;
 }

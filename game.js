@@ -283,11 +283,7 @@ function toggleMode(mode) {
   const btn = document.getElementById('mode-' + mode);
   btn.classList.toggle('active', modes[mode]);
 
-  if (mode === 'freedueum') {
-    killerCharSet = null;
-    charWinState = null;
-    charMovesCache = null;
-  }
+  if (mode === 'freedueum') resetKillerRouteCache();
 
   const active = Object.entries(modes).filter(([k, v]) => v).map(([k]) => t(MODE_DESC_KEYS[k]));
   document.getElementById('mode-desc-text').textContent =
@@ -1652,9 +1648,17 @@ function buildKillerCharSet() {
   }
   killerCharSet = new Set();
   for (const c of chars) {
-    if (findKoWordsStartingWith(c).length === 0) killerCharSet.add(c);
+    if (_movesFrom(c).length === 0) killerCharSet.add(c);
   }
   return killerCharSet;
+}
+
+// 한방 글자 · 승패 계산은 이을 수 있는 단어 집합에 달려 있으므로, 옵션이 바뀌면 전부 다시 계산한다
+function resetKillerRouteCache() {
+  killerCharSet = null;
+  charWinState = null;
+  charWinDepth = null;
+  charMovesCache = null;
 }
 
 function isDeadEndWord(word) {
@@ -1671,7 +1675,8 @@ let charMovesCache = null;
 function _movesFrom(c) {
   if (!charMovesCache) charMovesCache = new Map();
   if (charMovesCache.has(c)) return charMovesCache.get(c);
-  const m = findKoWordsStartingWith(c).map(e => e.w); // DB 항목은 {w, d} → 단어 문자열만
+  // DB 항목은 {w, d} → 단어 문자열만. 사전 옵션(어인정 · ~다 금지)에서 쓸 수 있는 단어로 한정
+  const m = findKoWordsStartingWith(c).map(e => e.w).filter(isDictModeWord);
   charMovesCache.set(c, m);
   return m;
 }
@@ -1838,6 +1843,46 @@ function renderRouteNode(node, role) {
   return html;
 }
 
+// ===== 사전 옵션 필터 (v3.5.0+) =====
+// 봇 대전 옵션(modes)과는 별개로, 사전 화면에서만 쓰는 값. 한국어 전용.
+const DICT_MODES_DEFAULT = { manner: false, noda: false, injeong: true };
+const dictModes = { ...DICT_MODES_DEFAULT };
+
+function isDictModeWord(w) {
+  if (!dictModes.injeong && !STD_WORDS.has(w)) return false;
+  if (dictModes.noda && w.endsWith('다')) return false;
+  return true;
+}
+
+// 매너 모드에서 못 쓰는 단어 — 게임의 isKillerWord 와 같은 기준 (이을 단어가 2개 미만)
+function isDictMannerBanned(w) {
+  return _movesFrom(w[w.length - 1]).length < 2;
+}
+
+function setDictModes(next) {
+  Object.assign(dictModes, next);
+  resetKillerRouteCache();
+  for (const mode of Object.keys(DICT_MODES_DEFAULT)) {
+    const btn = document.getElementById('dict-mode-' + mode);
+    if (!btn) continue;
+    btn.classList.toggle('active', dictModes[mode]);
+    btn.setAttribute('aria-pressed', String(dictModes[mode]));
+    btn.title = t(MODE_DESC_KEYS[mode]);
+  }
+}
+
+function toggleDictMode(mode) {
+  setDictModes({ [mode]: !dictModes[mode] });
+  // 매너는 한방 단어를 숨기는 옵션이라 "한방 단어만 보기"와 함께 켤 수 없음 → 나중에 켠 쪽만 남김
+  if (dictModes.manner) document.getElementById('dict-killer-only').checked = false;
+  filterDictionary();
+}
+
+function onDictKillerOnlyChange() {
+  if (document.getElementById('dict-killer-only').checked && dictModes.manner) setDictModes({ manner: false });
+  filterDictionary();
+}
+
 // 현재 사전 언어의 정렬된 단어 배열 (첫 호출 시 생성)
 function getDictCache() {
   if (dictLang === 'en') {
@@ -1856,6 +1901,7 @@ function resetDictFilters() {
   document.getElementById('dict-end-char').value = '';
   const killerEl = document.getElementById('dict-killer-only');
   if (killerEl) killerEl.checked = false;
+  setDictModes(DICT_MODES_DEFAULT);
 }
 
 // v3.3.0+: 언어별 UI — 토글 상태, 플레이스홀더, 글자수 옵션, 한방루트 행, 총 단어 수
@@ -1868,6 +1914,9 @@ function applyDictLangUI() {
   // 영어는 a~z 모든 글자로 시작하는 단어가 있어 한방 단어가 존재하지 않음 → 행 숨김
   const killerRow = document.getElementById('dict-killer-row');
   if (killerRow) killerRow.style.display = isEn ? 'none' : '';
+  // 매너 · ~다 금지 · 어인정도 한국어 전용
+  const modeRow = document.getElementById('dict-mode-row');
+  if (modeRow) modeRow.style.display = isEn ? 'none' : '';
   // 글자수 옵션: 2 ~ (plus-1), 마지막은 "plus+"
   const sel = document.getElementById('dict-length');
   const plus = DICT_LENGTH_PLUS[dictLang];
@@ -1918,6 +1967,7 @@ function filterDictionary() {
     : null;
 
   dictFiltered = getDictCache().filter(w => {
+    if (!isEn && !isDictModeWord(w)) return false;
     if (killerOnly) {
       if (!startMatcher(w)) return false;
       if (!isDeadEndWord(w)) return false;
@@ -1927,6 +1977,7 @@ function filterDictionary() {
     if (search && !w.includes(search)) return false;
     if (startChar && w[0] !== startChar) return false;
     if (endChar && w[w.length - 1] !== endChar) return false;
+    if (!isEn && dictModes.manner && isDictMannerBanned(w)) return false;
     return lengthOk(w);
   });
 

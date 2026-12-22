@@ -1,5 +1,5 @@
 // ==================== DICTIONARY LOOKUP ====================
-// 3-tier: 표준국어대사전 → 우리말샘 → customDefs (서버는 1·2 처리, 클라는 3 처리)
+// 3-tier: customDefs(직접 쓴 뜻) → 표준국어대사전 → 우리말샘 (클라가 1, 서버가 2·3 처리)
 
 const DICT_CACHE_KEY = 'dictCache_v1';
 const DICT_CACHE_TTL = 1000 * 60 * 60 * 24 * 30; // 30일
@@ -60,6 +60,10 @@ async function fetchDefEn(word) {
 
 async function fetchDef(word) {
   if (isEnglishWord(word)) return fetchDefEn(word); // v3.3.0+: 영어는 별도 경로
+
+  // 1단: customDefs — 우리말샘 뜻이 다른 분야의 것인 경우가 있어 직접 쓴 뜻을 우선 (v3.5.0+)
+  if (typeof CUSTOM_DEFS !== 'undefined' && Object.hasOwn(CUSTOM_DEFS, word)) return CUSTOM_DEFS[word];
+
   const cache = getCache();
   const now = Date.now();
   const hit = cache[word];
@@ -67,7 +71,7 @@ async function fetchDef(word) {
     return hit.entries;
   }
 
-  // 1·2단: 서버 API
+  // 2·3단: 서버 API
   let entries = [];
   try {
     const r = await fetch('/api/dict?word=' + encodeURIComponent(word));
@@ -76,11 +80,6 @@ async function fetchDef(word) {
       entries = data.entries || [];
     }
   } catch { /* offline 등 */ }
-
-  // 3단: customDefs
-  if (entries.length === 0 && typeof CUSTOM_DEFS !== 'undefined' && CUSTOM_DEFS[word]) {
-    entries = CUSTOM_DEFS[word];
-  }
 
   cache[word] = { t: now, entries };
   saveDictCache(cache);
