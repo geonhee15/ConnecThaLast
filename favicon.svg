@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>ConnecThaLast</title>
+  <!-- ㄱ(앞 단어)과 ㄴ(다음 단어)이 노란 글자 하나를 공유한다 = 끝말잇기. 좌표는 4의 배수(=16px에서 1px)에 맞춤 -->
+  <defs>
+    <linearGradient id="a" x1="20" y1="0" x2="64" y2="44" gradientUnits="userSpaceOnUse"><stop stop-color="#7f95ff"/><stop offset="1" stop-color="#5a6fe0"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="20" x2="44" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#965fd3"/><stop offset="1" stop-color="#7443ad"/></linearGradient>
+  </defs>
+  <path fill="url(#a)" d="M24 0H50A14 14 0 0 1 64 14V40A8 8 0 0 1 48 40V23A7 7 0 0 0 41 16H24A8 8 0 0 1 24 0Z"/>
+  <path fill="url(#b)" d="M40 64H14A14 14 0 0 1 0 50V24A8 8 0 0 1 16 24V41A7 7 0 0 0 23 48H40A8 8 0 0 1 40 64Z"/>
+  <rect x="20" y="20" width="24" height="24" rx="7" fill="#ffc93c"/>
+</svg>
