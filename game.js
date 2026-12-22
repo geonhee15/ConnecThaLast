@@ -298,10 +298,12 @@ function isKillerWord(word) {
   if (state.gameLang === 'en') {
     return all.length < 2;
   }
-  // 한국어: raw count가 충분히 크면 추가 필터 없이 즉시 false (성능)
-  if (all.length >= 50) return false;
-  const nextWords = all.filter(e => !state.usedWords.has(e.w) && isModeValidWord(e.w));
-  return nextWords.length < 2;
+  // 한국어: 옵션(어인정 · ~다 금지)에서 실제로 낼 수 있는 단어만 센다. 2개를 찾으면 바로 끝 (성능)
+  let playable = 0;
+  for (const e of all) {
+    if (!state.usedWords.has(e.w) && isModeValidWord(e.w) && ++playable >= 2) return false;
+  }
+  return true;
 }
 
 // 모드 기반 단어 유효성 체크

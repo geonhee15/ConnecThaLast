@@ -2347,6 +2347,10 @@ body {
 .dict-def-body .def-word { font-weight: 700; color: #1a1a2e; }
 .dict-def-body .def-hanja { color: #888; font-size: 0.85rem; margin-left: 2px; }
 .dict-def-body .def-text { color: #444; }
+/* 뜻 안의 화학식 · 수식 — 첨자가 줄 간격을 벌리지 않게 (v3.5.1+) */
+.def-text sub,
+.def-text sup { font-size: 0.72em; line-height: 0; }
+.def-text .def-img { max-width: 100%; vertical-align: middle; }
 
 .dict-def-loading,
 .dict-def-none {
