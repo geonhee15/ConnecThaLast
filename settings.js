@@ -167,6 +167,7 @@ const I18N = {
     'msg.alreadyUsed': '이미 사용한 단어입니다.',
     'msg.notInDict': '사전에 없는 단어입니다.',
     'msg.notStandard': '사전에 없는 단어입니다. (어인정 모드를 켜보세요)',
+    'msg.notStandardRoom': '이 방은 어인정이 꺼져 있어서 표준어만 사용할 수 있습니다.',
     'msg.daBanned': '"다"로 끝나는 단어는 사용할 수 없습니다.',
     'msg.killerBanned': '매너 모드: 한방단어는 사용할 수 없습니다.',
     // Game over screen
@@ -366,6 +367,7 @@ const I18N = {
     'msg.alreadyUsed': 'Word already used.',
     'msg.notInDict': 'Not in dictionary.',
     'msg.notStandard': 'Not a standard word. Try enabling 어인정 mode.',
+    'msg.notStandardRoom': 'Not a standard word. 어인정 mode is off in this room.',
     'msg.daBanned': 'Words ending in "다" are not allowed.',
     'msg.killerBanned': 'Manner mode: killer words are not allowed.',
     'hint.couldHave': 'After "{0}", you could have played:',

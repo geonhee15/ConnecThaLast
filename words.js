@@ -3420,9 +3420,10 @@ function getAlternativeChars(char) {
   const jong = code % 28;
   const results = [char];
   // 자유두음 모드: ㄴ(2)/ㄹ(5)/ㅇ(11) 초성 모두 자유 호환
-  const freeMode = (typeof modes !== 'undefined') && modes && modes.freedueum;
-  const freeRoom = (typeof state !== 'undefined') && state && state.roomFreeDueum;
-  if (freeMode || freeRoom) {
+  // 멀티 게임 중에는 방 옵션만 따른다 (state.roomFreeDueum 이 null 이면 멀티가 아님 → 봇 대전 옵션)
+  const roomFree = (typeof state !== 'undefined' && state) ? state.roomFreeDueum : null;
+  const free = roomFree != null ? roomFree : (typeof modes !== 'undefined' && modes && modes.freedueum);
+  if (free) {
     if (cho === 2 || cho === 5 || cho === 11) {
       const baseCho = [2, 5, 11];
       for (const c of baseCho) {
@@ -3469,12 +3470,21 @@ function isValidChain(lastChar, word) {
   if (_isEngMode()) return engIsValidChain(lastChar, word);
   return getAlternativeChars(lastChar).includes(word[0]);
 }
-function getRandomStartWord() {
+// isPlayable: 그 판의 옵션에서 낼 수 있는 단어인지. 시작 단어와 그 뒤를 이을 단어(5개 이상) 모두에 적용
+function getRandomStartWord(isPlayable = () => true) {
   if (_isEngMode()) return engGetRandomStartWord();
+  const roomy = new Map(); // 끝 글자 → 이을 단어가 5개 이상인지
+  const hasRoom = (char) => {
+    if (!roomy.has(char)) {
+      let n = 0;
+      roomy.set(char, findKoWordsStartingWith(char).some(e => isPlayable(e.w) && ++n >= 5));
+    }
+    return roomy.get(char);
+  };
   const easy = [];
   for (const char in WORD_DB) {
     for (const entry of WORD_DB[char]) {
-      if (entry.d <= 2 && STD_WORDS.has(entry.w) && findWordsStartingWith(entry.w[entry.w.length - 1]).length >= 5) easy.push(entry.w);
+      if (entry.d <= 2 && STD_WORDS.has(entry.w) && isPlayable(entry.w) && hasRoom(entry.w[entry.w.length - 1])) easy.push(entry.w);
     }
   }
   return easy[Math.floor(Math.random() * easy.length)];

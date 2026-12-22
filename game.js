@@ -291,7 +291,8 @@ function toggleMode(mode) {
 }
 
 // 한방단어 체크: 마지막 글자로 시작하는 단어가 2개 미만이면 한방
-function isKillerWord(word) {
+// rules / usedWords 기본값은 봇 대전용. 멀티는 방 옵션과 방에서 쓴 단어를 넘긴다 (v3.5.2+)
+function isKillerWord(word, rules = modes, usedWords = state.usedWords) {
   const lastChar = word[word.length - 1];
   const all = findWordsStartingWith(lastChar);
   // 영어: 사전이 워낙 커서 raw count로 빠르게 판정 (사용된 단어 영향 미미)
@@ -301,17 +302,17 @@ function isKillerWord(word) {
   // 한국어: 옵션(어인정 · ~다 금지)에서 실제로 낼 수 있는 단어만 센다. 2개를 찾으면 바로 끝 (성능)
   let playable = 0;
   for (const e of all) {
-    if (!state.usedWords.has(e.w) && isModeValidWord(e.w) && ++playable >= 2) return false;
+    if (!usedWords.has(e.w) && isModeValidWord(e.w, rules) && ++playable >= 2) return false;
   }
   return true;
 }
 
 // 모드 기반 단어 유효성 체크
-function isModeValidWord(word) {
+function isModeValidWord(word, rules = modes) {
   // 영어 모드: 사전 존재 여부만 체크
   if (state.gameLang === 'en') return isValidWord(word);
   // 기본: DB에 존재하는지
-  if (!modes.injeong) {
+  if (!rules.injeong) {
     // 어인정 OFF: 표준 단어만
     if (!isStandardWord(word)) return false;
   } else {
@@ -319,8 +320,19 @@ function isModeValidWord(word) {
     if (!isValidWord(word)) return false;
   }
   // ~다 금지
-  if (modes.noda && word.endsWith('다')) return false;
+  if (rules.noda && word.endsWith('다')) return false;
   return true;
+}
+
+// 어인정 · ~다 금지 · 매너 옵션에 걸리면 안내 문구, 괜찮으면 null (봇 대전 · 멀티 공용)
+function modeRuleError(word, rules, usedWords) {
+  if (state.gameLang === 'en') return null; // 한국어 전용 옵션
+  if (!rules.injeong && !isStandardWord(word)) {
+    return t(rules === modes ? 'msg.notStandard' : 'msg.notStandardRoom');
+  }
+  if (rules.noda && word.endsWith('다')) return t('msg.daBanned');
+  if (rules.manner && isKillerWord(word, rules, usedWords)) return t('msg.killerBanned');
+  return null;
 }
 
 const BOT_NAMES = ['', '초보봇', '중수봇', '고수봇', '좀고수봇', '초고수봇', '신봇', '롱봇'];
@@ -619,7 +631,7 @@ async function startGame(level) {
 
   // 시작 단어 표시
   setTimeout(() => {
-    const startWord = getRandomStartWord();
+    const startWord = getRandomStartWord(w => isModeValidWord(w));
     showStartWord(startWord);
   }, 300);
 }
@@ -800,14 +812,7 @@ function validateWord(word) {
   }
   if (state.usedWords.has(word)) return t('msg.alreadyUsed');
   if (!isValidWord(word)) return t('msg.notInDict');
-  // 영어 게임은 한국어 전용 모드 스킵
-  if (isEnGame) return null;
-  if (!modes.injeong) {
-    if (!isStandardWord(word)) return t('msg.notStandard');
-  }
-  if (modes.noda && word.endsWith('다')) return t('msg.daBanned');
-  if (modes.manner && isKillerWord(word)) return t('msg.killerBanned');
-  return null;
+  return modeRuleError(word, modes, state.usedWords);
 }
 
 function disableInput() {
@@ -1093,7 +1098,7 @@ function endGame(playerWins, reason) {
       if (_cwd2) { _cwd2.innerHTML = ''; _cwd2.style.display = 'none'; }
       document.getElementById('next-char').innerHTML = '';
 
-      const startWord = getRandomStartWord();
+      const startWord = getRandomStartWord(w => isModeValidWord(w));
       showStartWord(startWord);
       updateBotRoundDisplay();
     }, 2000);
@@ -1207,7 +1212,7 @@ function buildFailHint(word, nextChar, usedWords, rules) {
   const pool = [];
   for (const { w, score } of ranked) {
     if (pool.length >= HINT_POOL_MAX || (pool.length >= HINT_COUNT && score < minScore)) break;
-    if (!isEn && rules.manner && isKillerWord(w)) continue;
+    if (!isEn && rules.manner && isKillerWord(w, rules, usedWords)) continue;
     pool.push(w);
   }
 

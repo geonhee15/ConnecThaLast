@@ -16,8 +16,20 @@ const multi = {
   listeners: [],
   roomListListener: null,
   totalRounds: 1,
-  currentRound: 1
+  currentRound: 1,
+  rules: null        // 이 방의 옵션 { manner, noda, freedueum, injeong } — applyRoomRules 가 채움
 };
+
+// 방의 언어 · 옵션을 이 기기의 게임 규칙에 반영 (v3.5.2+). 단어를 검사하거나 고르기 전에 호출
+function applyRoomRules(room) {
+  state.gameLang = room.gameMode === 'en' ? 'en' : 'ko';
+  multi.rules = Object.assign({ manner: false, noda: false, freedueum: true, injeong: true }, room.modes);
+  state.roomFreeDueum = state.gameLang === 'ko' && !!multi.rules.freedueum;
+}
+
+function getRoomStartWord() {
+  return getRandomStartWord(w => isModeValidWord(w, multi.rules));
+}
 
 let selectedRounds = 1;
 let selectedGameLang = 'ko'; // 'ko' or 'en' — multiplayer 게임 언어
@@ -350,7 +362,8 @@ async function leaveRoom() {
 
 function resetMultiState() {
   stopMultiTypingListener();
-  state.roomFreeDueum = false;
+  state.roomFreeDueum = null;
+  multi.rules = null;
   multi.roomId = null;
   multi.roomRef = null;
   multi.playerId = null;
@@ -485,11 +498,10 @@ async function startMultiGame() {
   // 방에 저장된 gameMode + maxPlayers 읽기
   const snap = await multi.roomRef.get();
   const room = snap.val() || {};
-  const gameMode = room.gameMode || 'ko';
   const maxP = room.maxPlayers || 2;
-  state.gameLang = gameMode;
+  applyRoomRules(room);
 
-  const startWord = getRandomStartWord();
+  const startWord = getRoomStartWord();
   const lastChar = startWord[startWord.length - 1];
   // v3.2.0+: 첫 턴 무작위 (p1 ~ pN 중 온라인 슬롯)
   const onlinePlayers = [];
@@ -520,11 +532,9 @@ async function startMultiGame() {
 let lastActionTimestamp = 0;
 
 function handleGameUpdate(room) {
-  // 룸의 게임 언어를 클라이언트 상태에 반영 (검증/사전 helper가 자동 분기)
-  state.gameLang = room.gameMode === 'en' ? 'en' : 'ko';
+  // 룸의 게임 언어 · 옵션을 클라이언트 상태에 반영 (검증/사전 helper가 자동 분기)
+  applyRoomRules(room);
   multi.gameMode = state.gameLang;
-  // 룸 모드 적용 (자유두음 등) — 영어 모드에서는 의미 없음
-  state.roomFreeDueum = (state.gameLang === 'ko') && !!(room.modes && room.modes.freedueum);
 
   const currentScreen = document.querySelector('.screen.active');
   if (currentScreen && currentScreen.id === 'screen-multi-waiting') {
@@ -765,12 +775,8 @@ async function handleMultiTimeout() {
   const currentRound = room.currentRound || 1;
 
   // v3.4.0+: 못 이은 사람에게만 도움말 (방 상태를 갱신하기 전에 계산)
-  const rules = Object.assign({ injeong: true }, room.modes);
-  lastFailHint = buildFailHint(room.currentWord, room.nextChar, multi.usedWords, rules);
-  if (lastFailHint && !lastFailHint.words.length) {
-    // 멀티 검증(validateMultiWord)은 방 모드를 강제하지 않으므로, 실제로 낼 수 있던 단어까지 넓혀서 한 번 더
-    lastFailHint = buildFailHint(room.currentWord, room.nextChar, multi.usedWords, { injeong: true });
-  }
+  applyRoomRules(room);
+  lastFailHint = buildFailHint(room.currentWord, room.nextChar, multi.usedWords, multi.rules);
 
   if (totalRounds > 1 && currentRound < totalRounds) {
     showRoundFailHint('multi-game-message', lastFailHint);
@@ -788,8 +794,7 @@ async function handleMultiTimeout() {
       return;
     }
     // 점수 감점 + 다음 라운드 시작 (v3.2.0+: N인 무작위 첫 턴)
-    state.gameLang = room.gameMode === 'en' ? 'en' : 'ko';
-    const startWord = getRandomStartWord();
+    const startWord = getRoomStartWord();
     const lastChar = startWord[startWord.length - 1];
     const maxP = room.maxPlayers || 2;
     const onlinePlayers = [];
@@ -858,8 +863,8 @@ async function handleMultiRoundFailIfHost(room) {
   const totalRounds = room.totalRounds || 1;
   const currentRound = room.currentRound || 1;
   if (currentRound >= totalRounds) return;
-  state.gameLang = room.gameMode === 'en' ? 'en' : 'ko';
-  const startWord = getRandomStartWord();
+  applyRoomRules(room);
+  const startWord = getRoomStartWord();
   const lastChar = startWord[startWord.length - 1];
   // v3.2.0+: N인 무작위 첫 턴
   const maxP = room.maxPlayers || 2;
@@ -969,7 +974,7 @@ function validateMultiWord(word) {
 
   if (multi.usedWords.has(word)) return t('msg.alreadyUsed');
   if (!isValidWord(word)) return t('msg.notInDict');
-  return null;
+  return modeRuleError(word, multi.rules, multi.usedWords);
 }
 
 // ==================== GAME OVER ====================
@@ -1196,6 +1201,8 @@ async function multiRematch() {
 (function() {
   const _base = showScreen;
   showScreen = function(id) {
+    // 멀티 게임 화면을 벗어나면 방의 자유두음 옵션이 봇 대전 · 사전에 남지 않게 함
+    if (id !== 'screen-multi-game') state.roomFreeDueum = null;
     _base(id);
     if (id === 'screen-multi-lobby') {
       startRoomListListener();
